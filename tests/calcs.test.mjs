@@ -483,3 +483,44 @@ test('dlfPulse: SI in and out, hand numbers, and invalid inputs', () => {
   assert.throws(() => C.pulsePeak('halfsine', 2000.5, 0), /not supported/); assert.throws(() => C.dlfPulse({ kind: 'halfsine', td: 300, fn: 10, F0: 1, k: 1 }), /not supported/);
   near(C.pulsePeak('rect', 1e6, 0).DLF, 2, 1e-12); near(C.pulsePeak('ramp', 1e6, 0).DLF, 1, 1e-6);
 });
+
+// ---------- srs: shock response spectrum of a pulse (Smallwood ramp-invariant filter) ----------
+const srsRefs = JSON.parse(readFileSync(new URL('./refs/srs.json', import.meta.url)));
+const srsRel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-300);
+
+test('srsPulse: same samples as scipy lsim → matches to 1e-6 (filter is exact for straight-line input)', () => {
+  assert.equal(srsRefs.cases.length, 5);
+  for (const c of srsRefs.cases) {
+    const got = C.srsPulse({ shape: c.pulse, A: c.A, T: c.T, Q: c.Q, fn: c.fn, fs: c.fs, tEnd: c.t_end });
+    for (const key of ['maximax', 'pos', 'neg']) c.fn.forEach((f, i) =>
+      assert.ok(srsRel(got[key][i], c.pwl[key][i]) <= 1e-6, `${c.pulse} Q=${c.Q} fn=${f} ${key}: ${got[key][i]} vs ${c.pwl[key][i]}`));
+  }
+});
+
+test('srsPulse: default sampling stays within 0.5% of the continuous-pulse ODE solution', () => {
+  for (const c of srsRefs.cases) {
+    const got = C.srsPulse({ shape: c.pulse, A: c.A, T: c.T, Q: c.Q, fn: c.fn });
+    c.fn.forEach((f, i) => assert.ok(srsRel(got.maximax[i], c.continuous.maximax[i]) <= 5e-3,
+      `${c.pulse} Q=${c.Q} fn=${f}: ${got.maximax[i]} vs ${c.continuous.maximax[i]}`));
+  }
+});
+
+test('srs: physical limits of an 11 ms half-sine at Q = 10, unit gain at DC, linear in amplitude', () => {
+  const T = .011, base = { shape: 'half_sine', A: 1, T, Q: 10 };
+  const at = fn => C.srsPulse({ ...base, fn: [fn] }).maximax[0];
+  assert.ok(Math.abs(at(2000) - 1) < .03, `stiff oscillator rides the base: ${at(2000)}`);
+  const bound = 2 * Math.PI * 10 * (2 * T / Math.PI);                    // ωn·ΔV, ΔV = 2AT/π
+  assert.ok(at(10) > .85 * bound && at(10) < bound, `soft oscillator sees an impulse: ${at(10)} vs ${bound}`);
+  assert.ok(at(.8 / T) > 1.5 && at(.8 / T) < 1.77, `peak near fn·T = 0.8 below the undamped 1.77: ${at(.8 / T)}`);
+  const k = C.smallwoodCoeffs(100, 10, 1e-4);
+  assert.ok(Math.abs((k.b0 + k.b1 + k.b2) / (1 + k.a1 + k.a2) - 1) < 1e-9);
+  const twice = C.srsPulse({ ...base, A: 2, fn: [50, 500] }), once = C.srsPulse({ ...base, fn: [50, 500] });
+  twice.maximax.forEach((v, i) => assert.ok(srsRel(v, 2 * once.maximax[i]) < 1e-12));
+});
+
+test('srs: bad inputs fail loudly instead of returning a spectrum', () => {
+  const ok = { shape: 'half_sine', A: 1, T: .011, Q: 10, fn: [100] };
+  for (const bad of [{ shape: 'square' }, { T: 0 }, { Q: .5 }, { Q: NaN }, { fn: [] }, { fn: [0] }, { A: Infinity }, { tEnd: .005 }])
+    assert.throws(() => C.srsPulse({ ...ok, ...bad }), RangeError, JSON.stringify(bad));
+  assert.throws(() => C.srsFilter([0, NaN], 1e-4, 100, 10), RangeError);
+});

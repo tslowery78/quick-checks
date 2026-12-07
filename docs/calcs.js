@@ -408,3 +408,62 @@ export function dlfPulse({ kind, td, fn, zeta = 0, F0, k }) {
   return { T, td_over_T, DLF: peak.DLF, x_static, x_max: peak.DLF * x_static, t_peak: peak.t_peak_over_T * T,
     phase: peak.phase, primary: peak.phase === 'primary', F_eq: peak.DLF * F0 };
 }
+
+// ---------- srs: shock response spectrum of a base-acceleration pulse (Smallwood ramp-invariant filter) ----------
+// Animated quantity: ABSOLUTE acceleration of an SDOF mass (fn, Q = 1/(2ζ)) riding a base that accelerates a(t).
+// The recursion is exact when a(t) is straight lines between samples; the only error is how finely the pulse
+// is sampled. Coefficients follow Smallwood's 1981 ramp-invariant form (written from memory, not re-read);
+// they are verified numerically against scipy lsim on the same samples in tests/refs/srs.json.
+// Units: SI. Acceleration m/s², time s, frequency Hz.
+export const SRS_PULSES = ['half_sine', 'haversine', 'sawtooth'];   // sawtooth = terminal peak
+
+export function srsPulseValue(shape, t, A, T) {
+  if (!(t >= 0) || t >= T) return 0;
+  if (shape === 'half_sine') return A * Math.sin(Math.PI * t / T);
+  if (shape === 'haversine') return A * .5 * (1 - Math.cos(2 * Math.PI * t / T));
+  if (shape === 'sawtooth') return A * t / T;
+  throw new RangeError(`unknown pulse shape ${shape}`);
+}
+
+export function smallwoodCoeffs(fn, Q, dt) {
+  if (!(fn > 0 && Number.isFinite(fn))) throw new RangeError('fn must be > 0');
+  if (!(dt > 0 && Number.isFinite(dt))) throw new RangeError('dt must be > 0');
+  if (!(Q > .5 && Number.isFinite(Q))) throw new RangeError('Q must be > 0.5 (underdamped)');
+  const wn = 2 * Math.PI * fn, zeta = 1 / (2 * Q), wd = wn * Math.sqrt(1 - zeta * zeta);
+  const E = Math.exp(-zeta * wn * dt), K = wd * dt, C = E * Math.cos(K), Sp = E * Math.sin(K) / K;
+  return { b0: 1 - Sp, b1: 2 * (Sp - C), b2: E * E - Sp, a1: -2 * C, a2: E * E };
+}
+
+// Peak absolute acceleration of one oscillator over the whole record (starts at rest).
+export function srsFilter(accel, dt, fn, Q) {
+  const { b0, b1, b2, a1, a2 } = smallwoodCoeffs(fn, Q, dt);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, pos = 0, neg = 0;
+  for (let i = 0; i < accel.length; i++) {
+    const x = accel[i];
+    if (!Number.isFinite(x)) throw new RangeError(`acceleration sample ${i} is not finite`);
+    const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    if (y > pos) pos = y;
+    if (-y > neg) neg = -y;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+  }
+  return { maximax: Math.max(pos, neg), pos, neg };
+}
+
+// SRS of a named pulse. Sampling rule (shared with the scipy reference): a_i = pulse(i/fs), i = 0..round(tEnd·fs).
+// Defaults: 100 samples per cycle of the fastest oscillator or of the pulse, and one full cycle of the
+// slowest oscillator after the pulse so the residual peak is captured.
+export function srsPulse({ shape, A, T, Q, fn, fs, tEnd }) {
+  if (!SRS_PULSES.includes(shape)) throw new RangeError(`unknown pulse shape ${shape}`);
+  if (!(Number.isFinite(A) && T > 0 && Number.isFinite(T))) throw new RangeError('A must be finite and T > 0');
+  if (!(Array.isArray(fn) && fn.length && fn.every(f => f > 0 && Number.isFinite(f)))) throw new RangeError('fn must be a non-empty list of positive frequencies');
+  fs = fs ?? 100 * Math.max(Math.max(...fn), 1 / T);
+  tEnd = tEnd ?? T + 1 / Math.min(...fn);
+  if (!(fs > 0 && tEnd > T)) throw new RangeError('fs must be > 0 and tEnd must extend past the pulse');
+  const n = Math.round(tEnd * fs) + 1;
+  if (n > 5e6) throw new RangeError('record too long: narrow the frequency range');
+  const accel = new Float64Array(n);
+  for (let i = 0; i < n; i++) accel[i] = srsPulseValue(shape, i / fs, A, T);
+  const out = { fn: [...fn], fs, tEnd, maximax: [], pos: [], neg: [] };
+  for (const f of fn) { const p = srsFilter(accel, 1 / fs, f, Q); out.maximax.push(p.maximax); out.pos.push(p.pos); out.neg.push(p.neg); }
+  return out;
+}
