@@ -1,4 +1,4 @@
-import { freeDecay, forcedResponse, baseResponse, sweepState, pulseResponse, pulsePeak, PULSES } from '../calcs.js';
+import { freeDecay, forcedResponse, baseResponse, sweepState, pulseResponse, pulsePeak, srsMotion, srsPulseValue, SRS_PULSES, G0, PULSES } from '../calcs.js';
 import { webglOK, timeScale, timeLabel, peakTravel } from './support.js';
 
 // One spring-mass rig, five drives:
@@ -15,6 +15,8 @@ import { webglOK, timeScale, timeLabel, peakTravel } from './support.js';
 // Driven rigs draw upward-positive, ground-frame motion times one labeled visual scale (`unit`, scene units
 // per normalized unit) chosen so the largest excursion from rest stays inside the frame.
 const COPY = {
+  srs: { tag: 'BASE FRAME · NORMALIZED TRAVEL', button: 'Replay shock', again: 'Replay shock', flat: 'Probe mass relative to its accelerating base',
+    aria: 'Mass displacement relative to the accelerating support. Drag to orbit.', hint: 'View rides with the base · spring travel is scaled to its peak' },
   freeDecay: { tag: 'DISPLACEMENT NOT TO SCALE', button: '↧ Bounce it', again: 'Bounce it', flat: '2D spring and mass free decay',
     aria: 'Spring and mass. Drag the teal block to release; drag empty space to orbit.', hint: 'Drag the block · orbit the space · pinch to zoom' },
   forced: { tag: '×1/x_static · VISUAL SCALE', button: '⇅ Shake it', again: 'Shake it', flat: '2D spring and mass driven by a sinusoidal force',
@@ -35,7 +37,7 @@ const fix = (v) => v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= .1 ? 
 export async function mountSim(container, { kind, drive, params, reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches, onReady = () => {}, onPeak = () => {} }) {
   if (kind !== 'sdofRig' || !COPY[drive]) throw new Error('Unknown simulation');
   const copy = COPY[drive], driven = drive !== 'freeDecay', strip = drive === 'sweep';   // strip: wide 2D trace under the scene instead of the corner gauge
-  container.innerHTML = `<div class="sim-heading"><span>ShakeLab <small>${copy.tag}</small></span><span class="sim-mode">Loading rig…</span></div><div class="sim-stage"><canvas class="sim" aria-label="${copy.aria}" role="img"></canvas>${driven && !strip ? '<canvas class="sim-gauge" aria-hidden="true"></canvas>' : ''}<div class="sim-hud${driven ? ' dense' : ''}"></div></div>${strip ? '<canvas class="sim-trace" aria-hidden="true"></canvas>' : ''}<p class="sim-hint">${copy.hint}</p><button type="button" id="sim-release">${copy.button}</button>`;
+  container.innerHTML = `<div class="sim-heading"><span>ShakeLab <small>${copy.tag}</small></span><span class="sim-mode">Loading rig…</span></div><div class="sim-stage"><canvas class="sim" aria-label="${copy.aria}" role="img"></canvas>${driven && !strip && drive !== 'srs' ? '<canvas class="sim-gauge" aria-hidden="true"></canvas>' : ''}<div class="sim-hud${driven ? ' dense' : ''}"></div></div>${strip ? '<canvas class="sim-trace" aria-hidden="true"></canvas>' : ''}<p class="sim-hint">${copy.hint}</p><button type="button" id="sim-release">${copy.button}</button>`;
   const canvas = container.querySelector('canvas'), hud = container.querySelector('.sim-hud');
   const mode = container.querySelector('.sim-mode'), button = container.querySelector('button');
   const stage = container.querySelector('.sim-stage'), gauge = container.querySelector('.sim-gauge'), trace = container.querySelector('.sim-trace');
@@ -44,6 +46,7 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
   // Driven rigs: y base, force −1..1, steady-state gain and phase, visual unit, and whether the shaker runs.
   let y = 0, force = 0, gain = 1, phase = 0, unit = TRAVEL, running = !reducedMotion, seen = 0;   // seen: largest |x| since restart (gauge scale)
   // sweep: last sweepState, its options { duration (physical s), from, to }, the amplitude curve for the trace, and the mass glow 0..1.
+  let shock, massAccel = 0;
   let sw = null, span = null, curve = [], lit = 0;
   // pulse: exact peak { DLF, t_peak_over_T, phase }, when the largest x so far happened (periods), whether the exact peak has
   // been passed (then `seen` is the exact DLF), the gauge window in periods, and the last frame's summary for tests and hosts.
@@ -58,6 +61,9 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
     x0 = Math.max(-.4, Math.min(.4, fraction)) * 1.65; x = x0; time = 0; peaks = 0; flash = 0; dragging = false; onPeak(0); schedule();
   }
   function steady(next) {
+    if (drive === 'srs') {
+      shock = srsMotion(next); unit = TRAVEL / shock.travel; return;
+    }
     if (drive === 'sweep') {            // amplitude 1 at the peak fills the travel; the sweep starts lower when f1 sits below 0.5·fn
       span = { duration: LOOP / scale, from: Math.min(.5, .8 * next.f1 / next.fn), to: SWEEP_TO };
       curve = Array.from({ length: 161 }, (_, i) => sweepState(span.duration * Math.min(i / 160, 1 - 1e-12), next.fn, next.zeta, span).amp);
@@ -88,7 +94,8 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
   function update(next) {
     const wasValid = valid, ok = (v) => Number.isFinite(v) && v > 0;
     const pulseOK = (q) => { try { return Number.isFinite(pulsePeak(PULSES[q.pulse], q.tdOverT, q.zeta).DLF); } catch { return false; } };
-    valid = !!next && (drive === 'pulse' ? ok(next.fn) && pulseOK(next) : drive === 'sweep' ? ok(next.fn) && ok(next.zeta) && next.zeta < Math.SQRT1_2 && ok(next.fr) && ok(next.f1) && ok(next.f2) && next.f1 < next.f2
+    valid = !!next && (drive === 'srs' ? ok(next.fn) && ok(next.T) && ok(next.A) && ok(next.fs) && next.Q > .5 && !!SRS_PULSES[next.pulse]
+      : drive === 'pulse' ? ok(next.fn) && pulseOK(next) : drive === 'sweep' ? ok(next.fn) && ok(next.zeta) && next.zeta < Math.SQRT1_2 && ok(next.fr) && ok(next.f1) && ok(next.f2) && next.f1 < next.f2
       : driven ? ok(next.fn) && ok(next.f) && ok(next.zeta)
       : Number.isFinite(next.fd) && next.fd > 0 && Number.isFinite(next.zeta) && next.zeta >= 0 && next.zeta < 1);
     button.disabled = !valid;
@@ -98,7 +105,7 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
     }
     if (driven) {
       const changed = !p || Object.keys(next).some(k => p[k] !== next[k]);
-      p = { ...next }; scale = timeScale(drive === 'sweep' ? SWEEP_TO * p.fn : drive === 'pulse' ? p.fn : p.f);   // sweep: its fastest forcing plays at ≤ 1.5 Hz; pulse: the ringing at fn
+      p = { ...next }; scale = timeScale(drive === 'sweep' ? SWEEP_TO * p.fn : ['pulse', 'srs'].includes(drive) ? p.fn : p.f);   // sweep: its fastest forcing plays at ≤ 1.5 Hz; pulse: the ringing at fn
       if (changed || !sw && drive === 'sweep') steady(p);
       if (changed || !wasValid) { rest(); if (!reducedMotion) running = true; if (frames) onPeak(0); }  // new inputs restart from rest
       schedule(); return;
@@ -234,7 +241,13 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
     if (valid && driven) {
       if (running) time += dt / scale;
       let count;                                             // completed forcing cycles since the start (sweep: of this pass)
-      if (drive === 'sweep') {
+      if (drive === 'srs') {
+        time = Math.min(time, shock.duration);
+        if (time === shock.duration) running = false;
+        const i = Math.min(shock.disp.length - 1, Math.round(time * p.fs));
+        x = shock.disp[i]; massAccel = shock.accel[i];
+        count = Math.floor(time * p.fn);
+      } else if (drive === 'sweep') {
         // One pass, then: Reduce Motion holds the finished trace at rest until asked again; otherwise the loop restarts from rest.
         if (time >= span.duration) { if (reducedMotion) { time = span.duration; running = false; } else time %= span.duration; }
         sw = sweepState(Math.min(time, span.duration * (1 - 1e-12)), p.fn, p.zeta, span);
@@ -265,7 +278,10 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
       if (count > peaks) { peaks = count; flash = 1; onPeak(peaks); }
     }
     flash = Math.max(0, flash - dt * 3);
-    if (valid && drive === 'sweep') hud.textContent = `f ${fix(sw.f)} Hz · r ${sw.r.toFixed(3)} · amplitude ${sw.amp.toFixed(2)} (×1/peak)\nζ ${p.zeta.toFixed(4)} · Q ${fix(p.fr / (p.f2 - p.f1))} · ${timeLabel(scale)}${sw.inBand ? ' · IN BAND' : ''}\nquasi-steady sweep: each frequency shown at steady state`;
+    if (valid && drive === 'srs') {
+      const base = srsPulseValue(SRS_PULSES[p.pulse], time, p.A, p.T);
+      hud.textContent = `${fix(p.fn)} Hz · ${timeLabel(scale)} · ${(time * 1000).toFixed(1)} ms\nBase ${(base/G0).toFixed(2)} g · mass (absolute) ${(massAccel/G0).toFixed(2)} g`;
+    } else if (valid && drive === 'sweep') hud.textContent = `f ${fix(sw.f)} Hz · r ${sw.r.toFixed(3)} · amplitude ${sw.amp.toFixed(2)} (×1/peak)\nζ ${p.zeta.toFixed(4)} · Q ${fix(p.fr / (p.f2 - p.f1))} · ${timeLabel(scale)}${sw.inBand ? ' · IN BAND' : ''}\nquasi-steady sweep: each frequency shown at steady state`;
     else if (valid && drive === 'pulse') hud.textContent = `${PULSE_NAME[p.pulse]} pulse · td/T ${fix(p.tdOverT)} · ${timeLabel(scale)}\nDLF live max ${seen.toFixed(2)} · ${pl.tag}${latched ? ' · peak latched' : ''}\ndisplacement normalized (×1/x_static)`;
     else if (valid && drive === 'forced') hud.textContent = `r ${fix(p.f / p.fn)} · DAF ${fix(gain)} · lag φ ${phase.toFixed(1)}° · ${timeLabel(scale)}\ndisplacement normalized (×1/x_static, visual scale)`;
     else if (valid && driven) hud.textContent = `r ${fix(p.f / p.fn)} · TR ${fix(gain)} · phase ${phase.toFixed(1)}° · ${timeLabel(scale)}\nmotion normalized (×1/Y), visual scale`;

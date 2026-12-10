@@ -4,7 +4,7 @@ import re, sys
 from playwright.sync_api import sync_playwright
 
 BASE = 'http://localhost:8765/'
-TOOLS = ['beam', 'section', 'sdof', 'miles', 'psd', 'margin', 'bolt', 'shaft', 'transmissibility', 'forced_daf', 'logdec', 'halfpower', 'dlf_pulse', 'units']
+TOOLS = ['beam', 'section', 'sdof', 'miles', 'psd', 'margin', 'bolt', 'shaft', 'transmissibility', 'forced_daf', 'logdec', 'halfpower', 'dlf_pulse', 'srs', 'units']
 fails = []
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -126,6 +126,8 @@ with sync_playwright() as p:
     run_scene_checks(p, 'halfpower', 'sweep')
     from sim_pulse_smoke import run_pulse_checks
     run_pulse_checks(p)
+    from sim_srs_smoke import run_srs_checks
+    run_srs_checks(p)
 print('console errors:', errs)
 print('failures:', fails)
 sys.exit(1 if errs or fails else 0)

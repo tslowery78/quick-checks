@@ -448,5 +448,39 @@ export const TOOLS = [
       'Upper plot: DLF against t_d/T for this pulse shape at your ζ (faint: ζ = 0). Lower plot: F(t) dashed and x(t) at your inputs, the dot marks the peak.'],
     refs: 'Biggs, Introduction to Structural Dynamics, maximum response charts for pulse loads; Chopra, Dynamics of Structures, response to pulse excitations; Harris & Piersol, Shock and Vibration Handbook, transient response to step and pulse functions.',
   },
+  {
+    id: 'srs', title: 'Shock response spectrum of a pulse', group: 'Structural Dynamics',
+    blurb: 'Apply one base shock to a bank of oscillators. Probe the largest absolute mass acceleration at any natural frequency.',
+    modes: [['half_sine', 'Half-sine'], ['haversine', 'Haversine'], ['sawtooth', 'Terminal sawtooth']],
+    inputs: [
+      { key: 'A', label: 'Peak base acceleration', dim: 'accel', unit: 'g', def: [50, 50] },
+      { key: 'T', label: 'Pulse duration', dim: 'time', unit: 'ms', def: [11, 11] },
+      { key: 'Q', label: 'Quality factor Q', dim: 'none', def: [10, 10] },
+      { key: 'low', label: 'Lowest natural frequency', dim: 'frequency', unit: 'Hz', def: [10, 10] },
+      { key: 'high', label: 'Highest natural frequency', dim: 'frequency', unit: 'Hz', def: [1000, 1000] },
+      { key: 'probe', label: 'Probe frequency', dim: 'frequency', unit: 'Hz', def: [50, 50] },
+    ],
+    outputs: [
+      { key: 'peak', label: 'Probe maximax acceleration', dim: 'accel' },
+      { key: 'positive', label: 'Positive peak', dim: 'accel' },
+      { key: 'negative', label: 'Negative peak magnitude', dim: 'accel' },
+    ],
+    compute: C.srsSpectrum, sim: { kind: 'sdofRig', drive: 'srs' },
+    demo: (v, canvas, mode, result) => {
+      const curve = result.curve, pts = curve.fn.map((f, i) => [f, curve.maximax[i] / C.G0]);
+      const values = pts.map(point => point[1]);
+      drawPlot(canvas, { xlog: true, ylog: true, xmin: v.low, xmax: v.high,
+        ymin: 10 ** Math.floor(Math.log10(Math.min(...values) * .95)),
+        ymax: 10 ** Math.ceil(Math.log10(Math.max(...values) * 1.05)), rightInset: 28,
+        xlabel: 'Natural frequency (Hz)', ylabel: 'Maximax (g)', curves: [{ pts }],
+        point: { x: v.probe, y: result.peak / C.G0 } });
+    },
+    formula: 'z = x − y is mass travel relative to the base. Absolute mass acceleration is x″ = −ωn²z − (ωn/Q)z′, with ωn = 2πfn.',
+    explain: ['Each spectrum point is the largest magnitude of absolute acceleration reached by one oscillator. Its peak can occur after the pulse ends.',
+      'The probe shows both signed directions as positive magnitudes. Change its frequency to inspect another oscillator.'],
+    assumptions: ['Oscillators start at rest with linear stiffness and viscous damping. Q exceeds 0.5.',
+      'Smallwood ramp-invariant filter on linear segments. Sampling resolves the fastest oscillator and the pulse with at least 100 samples per cycle or pulse. Peaks cover the pulse plus one period at the lowest frequency.'],
+    refs: 'D. O. Smallwood, An Improved Recursive Formula for Calculating Shock Response Spectra (1981).',
+  },
 ];
 let spectrum = {};   // dlf_pulse demo: last DLF-vs-t_d/T curves, reused while only the operating point moves

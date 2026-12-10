@@ -14,7 +14,7 @@ export function drawPlot(canvas, o) {
   const g = canvas.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const ink = css('--ink'), muted = css('--muted'), line = css('--line'), accent = css('--accent');
-  const L = 52, R = 12, T = top + 12, B = o.xlabel ? 44 : 24, pw = W - L - R, ph = H - T - B;
+  const L = 52, R = o.rightInset ?? 12, T = top + 12, B = o.xlabel ? 44 : 24, pw = W - L - R, ph = H - T - B;
   const tx = (v) => o.xlog ? Math.log10(v) : v, ty = (v) => o.ylog ? Math.log10(v) : v;
   const X = (v) => L + (tx(v) - tx(o.xmin)) / (tx(o.xmax) - tx(o.xmin)) * pw;
   const Y = (v) => T + ph - (ty(Math.min(Math.max(v, o.ymin), o.ymax)) - ty(o.ymin)) / (ty(o.ymax) - ty(o.ymin)) * ph;

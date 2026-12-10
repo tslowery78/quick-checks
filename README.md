@@ -134,3 +134,5 @@ arrow length = 0.8·F(t), outline at x = 1, peak line following then latching on
 primary/residual, HUD = calculator, restart on new inputs, invalid inputs, disposal, 2D fallback.
 Headless software WebGL can fall to about 10 frames per second on a busy machine, so its checks
 wait for the next drawn frame instead of reading the HUD or meshes straight after an input.
+
+The pulse SRS page (`#/srs`) plots maximax absolute acceleration across natural frequencies. Its probe draws base-relative travel from the same sampled shock and reports base and absolute mass acceleration in Earth g. Native and web hosts share this replay.

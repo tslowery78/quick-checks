@@ -467,3 +467,44 @@ export function srsPulse({ shape, A, T, Q, fn, fs, tEnd }) {
   for (const f of fn) { const p = srsFilter(accel, 1 / fs, f, Q); out.maximax.push(p.maximax); out.pos.push(p.pos); out.neg.push(p.neg); }
   return out;
 }
+
+// Spectrum on a log grid, including both endpoints and the requested probe frequency.
+export function srsSpectrum({ A, T, Q, low, high, probe }, shape) {
+  if (!(A > 0 && A < 1e12 && T >= 1e-9 && T <= 1e5))
+    throw new RangeError('Use a positive pulse below 1e12 m/s² and a duration from 1 ns to 100,000 s.');
+  if (!(low > 0 && high > low && probe >= low && probe <= high && Number.isFinite(high)))
+    throw new RangeError('Enter a positive frequency range with the probe inside it.');
+  if (!(Q > .5 && Number.isFinite(Q))) throw new RangeError('Q must exceed 0.5.');
+  const fs = 100 * Math.max(high, 1 / T);
+  if ((T + 1 / low) * fs > 100000)
+    throw new RangeError('Narrow the frequency range or change the duration (100,000 sample limit).');
+  const fn = Array.from({ length: 49 }, (_, i) => i === 48 ? high : low * (high / low) ** (i / 48));
+  if (!fn.includes(probe)) fn.push(probe);
+  fn.sort((a, b) => a - b);
+  const curve = srsPulse({ shape, A, T, Q, fn, fs });
+  const i = fn.indexOf(probe);
+  return { curve, shape, positive: curve.pos[i], negative: curve.neg[i], peak: curve.maximax[i] };
+}
+
+// Integrate relative displacement z in the accelerating base frame for the animated probe.
+// RK4 on each linear input segment. Absolute mass acceleration follows from spring and damper forces.
+export function srsMotion({ pulse, A, T, Q, fn, fs }) {
+  const shape = SRS_PULSES[pulse], w = 2 * Math.PI * fn, k = w * w, c = w / Q;
+  const dt = 1 / fs, count = Math.ceil((T + 3 / fn) * fs) + 1;
+  if (!shape || !(Q > .5 && A > 0 && T > 0 && fn > 0 && fs >= 99.99 * Math.max(fn, 1/T)) ||
+      !Number.isSafeInteger(count) || count > 300005) throw new RangeError('Invalid animation record.');
+  const disp = new Float64Array(count), accel = new Float64Array(count);
+  let z = 0, v = 0, base = 0, travel = 0;
+  for (let i = 1; i < count; i++) {
+    const end = srsPulseValue(shape, i / fs, A, T), mid = (base + end) / 2;
+    const a1 = -k*z - c*v - base, v2 = v + dt*a1/2;
+    const a2 = -k*(z + dt*v/2) - c*v2 - mid, v3 = v + dt*a2/2;
+    const a3 = -k*(z + dt*v2/2) - c*v3 - mid, v4 = v + dt*a3;
+    const a4 = -k*(z + dt*v3) - c*v4 - end;
+    z += dt * (v + 2*v2 + 2*v3 + v4) / 6;
+    v += dt * (a1 + 2*a2 + 2*a3 + a4) / 6;
+    base = end; disp[i] = z; accel[i] = -k*z - c*v;
+    travel = Math.max(travel, Math.abs(z));
+  }
+  return { disp, accel, travel, duration: (count - 1) / fs };
+}

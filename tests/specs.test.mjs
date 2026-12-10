@@ -108,3 +108,20 @@ test('dlf_pulse spec: SI in (s, Hz, N, N/m), SI out (s, m, N), matches scipy ref
     assert.throws(() => spec.compute({ td: .08, fn: 10, zeta: 0, F0: 100, k: 1e4, ...bad }, 'rect'), JSON.stringify(bad));
   assert.throws(() => spec.compute({ td: .08, fn: 10, zeta: 0, F0: 100, k: 1e4 }, 'triangle'));
 });
+
+test('SRS page and probe motion match independent absolute-acceleration references', async () => {
+  const { srsMotion } = await import('../docs/calcs.js');
+  const spec = TOOLS.find(t => t.id === 'srs');
+  const { cases } = JSON.parse(readFileSync(new URL('./refs/srs.json', import.meta.url)));
+  for (const c of cases) {
+    const si = { A: c.A, T: c.T, Q: c.Q, low: 10, high: 1000, probe: 50 };
+    const r = spec.compute(si, c.pulse), i = c.fn.indexOf(si.probe);
+    close(r.peak, c.pwl.maximax[i]); close(r.positive, c.pwl.pos[i]); close(r.negative, c.pwl.neg[i]);
+    const motion = srsMotion(simParamsFor('srs', si, r));
+    close(Math.max(...motion.accel), r.positive); close(-Math.min(...motion.accel), r.negative);
+    assert.ok(Math.min(...motion.disp) < 0 && motion.travel > 0);
+  }
+  const si = { A: G0, T: .011, Q: 10, low: 10, high: 1000, probe: 50 };
+  for (const change of [{ Q: .5 }, { probe: 9 }, { high: 1e7 }, { T: 0 }, { A: 0 }])
+    assert.throws(() => spec.compute({ ...si, ...change }, 'half_sine'));
+});
