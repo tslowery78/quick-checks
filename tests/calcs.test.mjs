@@ -46,6 +46,25 @@ test('SDOF', () => {
   const r = C.cantileverTipMass(0.5, 70e9, 0.01 ** 4 / 12, 0.5, 0.135);
   near(r.k, 1400);
   near(r.fn, 8.16584690345849);
+  const refs = JSON.parse(readFileSync(new URL('./refs/sdof.json', import.meta.url)));
+  const close = (a, b) => assert.ok(Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)), `${a} vs ${b}`);
+  for (const c of refs.km) {
+    near(C.fnFromKM(c.k_Npm, c.m_kg), c.fn_hz);
+    for (const s of c.motion) { const m = C.freeDecay(s.t_s, 0.495, 0, c.fn_hz, 0); close(m.x, s.x); close(m.v, s.v); }
+  }
+  for (const c of refs.sag) {
+    near(C.fnFromStaticDeflection(c.dst_m), c.fn_hz);
+    for (const s of c.motion) { const m = C.freeDecay(s.t_s, 0.495, 0, c.fn_hz, 0); close(m.x, s.x); close(m.v, s.v); }
+  }
+  for (const c of refs.cant) {
+    const got = C.cantileverTipMass(c.L_m, c.E_Pa, c.I_m4, c.m_tip_kg, c.m_beam_kg);
+    near(got.k, c.k_Npm); near(got.mEff, c.m_eff_kg); near(got.fn, c.fn_hz);
+    for (const s of c.motion) { const m = C.freeDecay(s.t_s, 0.495, 0, got.fn, 0); close(m.x, s.x); close(m.v, s.v); }
+  }
+  for (const bad of [[0, 1], [-5, 1], [100, 0], [100, -1], [NaN, 1]]) assert.throws(() => C.fnFromKM(...bad));
+  for (const bad of [0, -0.01, NaN, Infinity]) assert.throws(() => C.fnFromStaticDeflection(bad));
+  for (const bad of [[0, 1, 1, 1, 0], [1, 0, 1, 1, 0], [1, 1, 0, 1, 0], [1, 1, 1, 0, 0], [1, 1, 1, -1, 2], [1, 1, 1, 1, -0.1]])
+    assert.throws(() => C.cantileverTipMass(...bad));
 });
 
 test('random vibration', () => {

@@ -94,9 +94,35 @@ export const TOOLS = [
       let fn, k;
       if (mode === 'km') { fn = C.fnFromKM(v.k, v.m); k = v.k; }
       else if (mode === 'sag') { fn = C.fnFromStaticDeflection(v.dst); k = NaN; }
-      else { const r = C.cantileverTipMass(v.L, v.E, v.I, v.mt, v.mb); fn = r.fn; k = r.k; }
+      else if (mode === 'cant') { const r = C.cantileverTipMass(v.L, v.E, v.I, v.mt, v.mb); fn = r.fn; k = r.k; }
+      else throw new Error(`Unknown SDOF mode: ${mode}`);
       return { fn, T: 1 / fn, k };
     },
+    sim: { kind: 'sdofRig', drive: 'freeDecay' },
+    demo: (v, canvas, mode) => {
+      let x0, xs, pts, fn0, xlabel;
+      if (mode === 'km') {
+        x0 = v.k / 1e3; xs = logspace(x0 / 10, x0 * 10, 120);
+        pts = xs.map(kn => [kn, C.fnFromKM(kn * 1e3, v.m)]);
+        fn0 = C.fnFromKM(v.k, v.m); xlabel = 'Stiffness k (N/mm)';
+      } else if (mode === 'sag') {
+        x0 = v.dst * 1e3; xs = logspace(x0 / 10, x0 * 10, 120);
+        pts = xs.map(d => [d, C.fnFromStaticDeflection(d / 1e3)]);
+        fn0 = C.fnFromStaticDeflection(v.dst); xlabel = 'Static deflection δst (mm)';
+      } else {
+        x0 = v.L * 1e3; xs = logspace(x0 / 10, x0 * 10, 120);
+        pts = xs.map(lm => [lm, C.cantileverTipMass(lm / 1e3, v.E, v.I, v.mt, v.mb).fn]);
+        fn0 = C.cantileverTipMass(v.L, v.E, v.I, v.mt, v.mb).fn; xlabel = 'Beam length L (mm)';
+      }
+      const ys = pts.map(p => p[1]);
+      const ymin = 10 ** Math.floor(Math.log10(Math.min(...ys) * 0.85));
+      const ymax = 10 ** Math.ceil(Math.log10(Math.max(...ys) * 1.15));
+      drawPlot(canvas, { xlog: true, ylog: true, xmin: xs[0], xmax: xs[xs.length - 1], ymin, ymax,
+        xlabel, ylabel: 'Natural frequency fn (Hz)', curves: [{ pts }], point: { x: x0, y: fn0 } });
+    },
+    explain: ['Doubling stiffness raises fn by √2 (+41%); doubling mass lowers fn by 1/√2 (−29%).',
+      'Static sag under 1 g sets fn directly because k/m = g/δst.',
+      'Scene shows undamped (ζ = 0) free vibration about static equilibrium in the ground frame, with visually normalized displacement and labeled time scaling.'],
     formula: 'fn = (1/2π)√(k/m). From sag: fn = (1/2π)√(g/δst) ≈ 3.13/√δst[in] Hz. Cantilever: k = 3EI/L³, m = m_tip + (33/140)m_beam.',
     assumptions: ['Linear, undamped single degree of freedom.',
       'Cantilever: Rayleigh estimate with the static deflection shape; within ~1.5% of exact for any tip/beam mass ratio.'],

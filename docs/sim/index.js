@@ -269,7 +269,9 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
     else if (valid && drive === 'pulse') hud.textContent = `${PULSE_NAME[p.pulse]} pulse · td/T ${fix(p.tdOverT)} · ${timeLabel(scale)}\nDLF live max ${seen.toFixed(2)} · ${pl.tag}${latched ? ' · peak latched' : ''}\ndisplacement normalized (×1/x_static)`;
     else if (valid && drive === 'forced') hud.textContent = `r ${fix(p.f / p.fn)} · DAF ${fix(gain)} · lag φ ${phase.toFixed(1)}° · ${timeLabel(scale)}\ndisplacement normalized (×1/x_static, visual scale)`;
     else if (valid && driven) hud.textContent = `r ${fix(p.f / p.fn)} · TR ${fix(gain)} · phase ${phase.toFixed(1)}° · ${timeLabel(scale)}\nmotion normalized (×1/Y), visual scale`;
-    else if (valid) hud.textContent = `${timeLabel(scale)}  ·  peaks ${peaks}  ·  ζ ${p.zeta.toFixed(4)}`;
+    else if (valid) hud.textContent = p.zeta === 0
+      ? `fn ${fix(p.fn)} Hz · T ${fix(1 / p.fn)} s · ${timeLabel(scale)} · peaks ${peaks} · ζ 0`
+      : `${timeLabel(scale)}  ·  peaks ${peaks}  ·  ζ ${p.zeta.toFixed(4)}`;
     if (gauge) { gauge.hidden = !valid; if (valid) drawGauge(); }
     if (trace) { trace.hidden = !valid; if (valid) drawTrace(); }
     try {

@@ -32,6 +32,7 @@ test('peakTravel bounds the from-rest motion the driven rigs must fit on screen'
 test('simParamsFor maps calculator inputs and results to each drive', () => {
   const si = { fd: 9.9875, fn: 10, zeta: .05, f: 20, fr: 9.975, f1: 9.461, f2: 10.464 }, res = { zeta: .0502, fn: 10.001 };
   assert.deepEqual(simParamsFor('freeDecay', si, res), { fd: 9.9875, zeta: .0502, fn: 10.001 });   // measured fd, computed ζ and fn
+  assert.deepEqual(simParamsFor('freeDecay', { k: 2e5, m: 5 }, { fn: 31.831, T: 1 / 31.831, k: 2e5 }), { fd: 31.831, zeta: 0, fn: 31.831 });   // undamped sdof
   assert.deepEqual(simParamsFor('forced', si, res), { fn: 10, zeta: .05, f: 20 });                 // as entered
   assert.deepEqual(simParamsFor('base', si, res), { fn: 10, zeta: .05, f: 20 });
   assert.deepEqual(simParamsFor('sweep', si, res), { fn: 10.001, zeta: .0502, fr: 9.975, f1: 9.461, f2: 10.464 });   // computed fn, ζ; entered markers

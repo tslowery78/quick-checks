@@ -134,3 +134,7 @@ arrow length = 0.8·F(t), outline at x = 1, peak line following then latching on
 primary/residual, HUD = calculator, restart on new inputs, invalid inputs, disposal, 2D fallback.
 Headless software WebGL can fall to about 10 frames per second on a busy machine, so its checks
 wait for the next drawn frame instead of reading the HUD or meshes straight after an input.
+
+The natural-frequency calculator feeds its result to the free-vibration rig with zero damping.
+Drag the mass or use **Bounce it** to release it from rest. The sensitivity plot varies stiffness,
+static sag or cantilever length across two decades while holding the other inputs fixed.

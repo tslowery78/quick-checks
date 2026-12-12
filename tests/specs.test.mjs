@@ -108,3 +108,29 @@ test('dlf_pulse spec: SI in (s, Hz, N, N/m), SI out (s, m, N), matches scipy ref
     assert.throws(() => spec.compute({ td: .08, fn: 10, zeta: 0, F0: 100, k: 1e4, ...bad }, 'rect'), JSON.stringify(bad));
   assert.throws(() => spec.compute({ td: .08, fn: 10, zeta: 0, F0: 100, k: 1e4 }, 'triangle'));
 });
+
+test('sdof spec: SI in/out across km/sag/cant matches scipy refs; undamped freeDecay scene hook', () => {
+  const spec = TOOLS.find(t => t.id === 'sdof');
+  assert.deepEqual(spec.sim, { kind: 'sdofRig', drive: 'freeDecay' });
+  assert.equal(typeof spec.demo, 'function');
+  const refs = JSON.parse(readFileSync(new URL('./refs/sdof.json', import.meta.url)));
+  for (const c of refs.km) {
+    const o = spec.compute({ k: c.k_Npm, m: c.m_kg }, 'km');
+    close(o.fn, c.fn_hz); close(o.T, c.T_s); close(o.k, c.k_Npm);
+    assert.deepEqual(simParamsFor('freeDecay', { k: c.k_Npm, m: c.m_kg }, o), { fd: o.fn, zeta: 0, fn: o.fn });
+  }
+  for (const c of refs.sag) {
+    const o = spec.compute({ dst: c.dst_m }, 'sag');
+    close(o.fn, c.fn_hz); close(o.T, c.T_s); assert.ok(Number.isNaN(o.k));
+    assert.deepEqual(simParamsFor('freeDecay', { dst: c.dst_m }, o), { fd: o.fn, zeta: 0, fn: o.fn });
+  }
+  for (const c of refs.cant) {
+    const o = spec.compute({ L: c.L_m, E: c.E_Pa, I: c.I_m4, mt: c.m_tip_kg, mb: c.m_beam_kg }, 'cant');
+    close(o.fn, c.fn_hz); close(o.T, c.T_s); close(o.k, c.k_Npm);
+    assert.deepEqual(simParamsFor('freeDecay', {}, o), { fd: o.fn, zeta: 0, fn: o.fn });
+  }
+  assert.throws(() => spec.compute({ k: 0, m: 5 }, 'km'));
+  assert.throws(() => spec.compute({ dst: 0 }, 'sag'));
+  assert.throws(() => spec.compute({ L: 0.25, E: 2e11, I: 4e-9, mt: 0, mb: 0 }, 'cant'));
+  assert.throws(() => spec.compute({ k: 1000, m: 1 }, 'bogus'));
+});

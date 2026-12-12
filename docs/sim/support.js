@@ -20,11 +20,12 @@ export function webglOK() {
 export const timeScale = (f) => f / Math.min(Math.max(f, 0.4), 1.5);
 
 // Calculator → scene parameters, per drive. si: the SI inputs as entered, res: the calculator result.
-//   freeDecay rings at the measured fd with the computed ζ and fn; forced and base take fn, ζ and forcing f as entered;
+//   freeDecay rings at the measured fd with the computed ζ and fn (undamped sdof sets fd = fn, ζ = 0);
+//   forced and base take fn, ζ and forcing f as entered;
 //   sweep takes the computed fn and exact ζ (so the drawn band edges land on the entered f1, f2) plus fr, f1, f2 for the markers;
 //   pulse takes the pulse shape as its index in calcs.js PULSES (numbers only: the iOS host sends [String: Double]), td/T, ζ and fn.
 export function simParamsFor(drive, si, res) {
-  if (drive === 'freeDecay') return { fd: si.fd, zeta: res.zeta, fn: res.fn };
+  if (drive === 'freeDecay') return { fd: si.fd ?? res.fn, zeta: res.zeta ?? 0, fn: res.fn };
   if (drive === 'pulse') return { pulse: PULSES.indexOf(res.kind), tdOverT: res.td_over_T, zeta: si.zeta, fn: si.fn };
   if (drive === 'sweep') return { fn: res.fn, zeta: res.zeta, fr: si.fr, f1: si.f1, f2: si.f2 };
   return { fn: si.fn, zeta: si.zeta, f: si.f };

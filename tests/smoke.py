@@ -126,6 +126,8 @@ with sync_playwright() as p:
     run_scene_checks(p, 'halfpower', 'sweep')
     from sim_pulse_smoke import run_pulse_checks
     run_pulse_checks(p)
+    from sim_sdof_smoke import run_sdof_checks
+    run_sdof_checks(p)
 print('console errors:', errs)
 print('failures:', fails)
 sys.exit(1 if errs or fails else 0)

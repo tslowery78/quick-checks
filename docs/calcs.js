@@ -92,11 +92,22 @@ export function beam(caseKey, L, q, E, I, c) {
 }
 
 // ---------- Single degree of freedom ----------
-export const fnFromKM = (k, m) => Math.sqrt(k / m) / (2 * Math.PI);
-export const fnFromStaticDeflection = (dst) => Math.sqrt(G0 / dst) / (2 * Math.PI);
+export function fnFromKM(k, m) {
+  if (!(k > 0 && Number.isFinite(k))) throw new Error('Stiffness k must be greater than 0.');
+  if (!(m > 0 && Number.isFinite(m))) throw new Error('Mass m must be greater than 0.');
+  return Math.sqrt(k / m) / (2 * Math.PI);
+}
+export function fnFromStaticDeflection(dst) {
+  if (!(dst > 0 && Number.isFinite(dst))) throw new Error('Static deflection must be greater than 0.');
+  return Math.sqrt(G0 / dst) / (2 * Math.PI);
+}
 
 // Massless-beam cantilever with tip mass; beam mass added with the Rayleigh factor 33/140.
 export function cantileverTipMass(L, E, I, mTip, mBeam = 0) {
+  if (!(L > 0 && E > 0 && I > 0 && Number.isFinite(L) && Number.isFinite(E) && Number.isFinite(I)))
+    throw new Error('Length L, modulus E, and inertia I must be greater than 0.');
+  if (!(mTip >= 0 && mBeam >= 0 && Number.isFinite(mTip) && Number.isFinite(mBeam) && mTip + mBeam > 0))
+    throw new Error('Enter non-negative masses with a positive total mass.');
   const k = 3 * E * I / L ** 3;
   const mEff = mTip + (33 / 140) * mBeam;
   return { k, mEff, fn: fnFromKM(k, mEff) };
