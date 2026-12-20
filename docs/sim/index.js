@@ -105,7 +105,7 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
     }
     const changed = p && (p.fd !== next.fd || p.zeta !== next.zeta);
     p = { ...next, fn: next.fn ?? next.fd / Math.sqrt(1 - next.zeta ** 2) };
-    scale = timeScale(p.fd); if (changed || !wasValid) release(.3); schedule();
+    scale = timeScale(p.fd); if (changed || !wasValid) release(reducedMotion ? 0 : .3); schedule();
   }
   function fallback(reason) {
     rig?.dispose(); rig = null;
@@ -270,7 +270,7 @@ export async function mountSim(container, { kind, drive, params, reducedMotion =
     else if (valid && drive === 'forced') hud.textContent = `r ${fix(p.f / p.fn)} · DAF ${fix(gain)} · lag φ ${phase.toFixed(1)}° · ${timeLabel(scale)}\ndisplacement normalized (×1/x_static, visual scale)`;
     else if (valid && driven) hud.textContent = `r ${fix(p.f / p.fn)} · TR ${fix(gain)} · phase ${phase.toFixed(1)}° · ${timeLabel(scale)}\nmotion normalized (×1/Y), visual scale`;
     else if (valid) hud.textContent = p.zeta === 0
-      ? `fn ${fix(p.fn)} Hz · T ${fix(1 / p.fn)} s · ${timeLabel(scale)} · peaks ${peaks} · ζ 0`
+      ? `fn ${fix(p.fn)} Hz · T ${fix(1 / p.fn)} s · ζ 0\n${timeLabel(scale)} · peaks ${peaks}`
       : `${timeLabel(scale)}  ·  peaks ${peaks}  ·  ζ ${p.zeta.toFixed(4)}`;
     if (gauge) { gauge.hidden = !valid; if (valid) drawGauge(); }
     if (trace) { trace.hidden = !valid; if (valid) drawTrace(); }

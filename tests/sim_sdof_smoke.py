@@ -78,11 +78,13 @@ def run_sdof_checks(p):
     pg.wait_for_timeout(120)
     assert pg.locator('.out:not([hidden]) output').all_inner_texts() == ['31.52', '0.03172']
     assert abs(snap()['params']['fn'] - 31.5217609) < 1e-4
+    assert snap()['x0'] == 0 and snap()['massY'] == 0, 'Reduce Motion must not auto-bounce on mode change'
     assert pg.evaluate(demo_sig) != sig_km
     pg.locator('.modes button', has_text='Cantilever').click()
     pg.wait_for_timeout(120)
     assert pg.locator('.out:not([hidden]) output').all_inner_texts() == ['36.12', '0.02769', '54.53']
     assert abs(snap()['params']['fn'] - 36.115745) < 1e-4
+    assert snap()['x0'] == 0 and snap()['massY'] == 0, 'Reduce Motion must not auto-bounce on Cantilever mode'
 
     # Invalid input disables Bounce it, hides demo, resets mass; valid input recovers.
     pg.locator('.modes button', has_text='Stiffness and mass').click()
@@ -95,6 +97,7 @@ def run_sdof_checks(p):
     pg.wait_for_timeout(100)
     assert not pg.locator('#sim-release').is_disabled()
     assert pg.locator('canvas.demo').is_visible()
+    assert snap()['x0'] == 0 and snap()['massY'] == 0, 'Reduce Motion must not auto-bounce on valid recovery'
 
     # Offscreen pause and resume.
     pg.locator('.sim-panel').scroll_into_view_if_needed()
